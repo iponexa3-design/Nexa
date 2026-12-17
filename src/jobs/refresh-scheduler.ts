@@ -4,10 +4,12 @@ import { refreshIpoData } from "@/services/ipo-refresh-service";
 import { logger } from "@/utils/logger";
 
 const CHECK_EVERY_MS = 10 * 60_000;
-/** Failed runs are retried at most this many times a day, to protect the API quota. */
-const MAX_ATTEMPTS_PER_DAY = 3;
-const DEFAULT_DAILY_AT = "20:00";
+/** Failed runs are retried at most this many times per slot, to protect the API quota. */
+const MAX_ATTEMPTS_PER_SLOT = 3;
+/** Morning, noon and night (IST). Override with IPO_REFRESH_TIMES="09:00,13:00,18:00". */
+const DEFAULT_TIMES = ["09:00", "13:00", "18:00"];
 const STATE_FILE = process.env.IPO_REFRESH_STATE_FILE || ".data/refresh-state.json";
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // Survives dev hot reloads, so a reload never starts a second timer.
 const state = globalThis as typeof globalThis & {
@@ -17,8 +19,8 @@ const state = globalThis as typeof globalThis & {
   };
 };
 
-/** "YYYY-MM-DD HH:MM" in IST, plus the weekday ("Mon"…). */
-function istNow(date: Date): { day: string; time: string; weekday: string } {
+/** "YYYY-MM-DD" and "HH:MM" in IST. */
+function istNow(date: Date): { day: string; time: string } {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
@@ -27,28 +29,39 @@ function istNow(date: Date): { day: string; time: string; weekday: string } {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-    weekday: "short",
   }).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
   return {
     day: `${get("year")}-${get("month")}-${get("day")}`,
     time: `${get("hour")}:${get("minute")}`,
-    weekday: get("weekday"),
   };
 }
 
+/**
+ * Refresh times (IST, sorted) from IPO_REFRESH_TIMES, else the older single
+ * IPO_REFRESH_DAILY_AT, else morning/noon/night. Invalid entries are ignored.
+ */
+export function parseRefreshTimes(times: string | undefined, dailyAt: string | undefined): string[] {
+  const raw = times?.trim() ? times.split(",") : dailyAt?.trim() ? [dailyAt] : DEFAULT_TIMES;
+  const valid = [...new Set(raw.map((item) => item.trim()).filter((item) => TIME_PATTERN.test(item)))].sort();
+  return valid.length > 0 ? valid : DEFAULT_TIMES;
+}
+
+/** A slot is "YYYY-MM-DD HH:MM" (IST); slots compare correctly as strings. */
 interface SchedulerState {
-  lastRunDay: string | null;
-  attemptDay: string | null;
+  lastSlot: string | null;
+  attemptSlot: string | null;
   attempts: number;
 }
 
 function readState(): SchedulerState {
   try {
-    const stored = JSON.parse(readFileSync(STATE_FILE, "utf8")) as Partial<SchedulerState>;
-    return { lastRunDay: stored.lastRunDay ?? null, attemptDay: stored.attemptDay ?? null, attempts: stored.attempts ?? 0 };
+    const stored = JSON.parse(readFileSync(STATE_FILE, "utf8")) as Partial<SchedulerState> & { lastRunDay?: string | null };
+    // Older once-a-day state: treat that whole day as done.
+    const lastSlot = stored.lastSlot ?? (stored.lastRunDay ? `${stored.lastRunDay} 23:59` : null);
+    return { lastSlot, attemptSlot: stored.attemptSlot ?? null, attempts: stored.attempts ?? 0 };
   } catch {
-    return { lastRunDay: null, attemptDay: null, attempts: 0 };
+    return { lastSlot: null, attemptSlot: null, attempts: 0 };
   }
 }
 
@@ -58,47 +71,52 @@ function writeState(next: SchedulerState): void {
 }
 
 /**
- * True once a day: when the IST clock has passed `dailyAt` and today's run
- * has not happened yet. Pure, so it can be tested.
+ * The slot to run now, or null: the latest of today's times that has
+ * passed, if it is newer than the last completed slot. Slots missed while
+ * the server was down are not replayed one by one; only the latest runs.
+ * Pure, so it can be tested.
  */
-export function isDailyRunDue(now: Date, dailyAt: string, lastRunDay: string | null): boolean {
+export function dueRefreshSlot(now: Date, times: string[], lastSlot: string | null): string | null {
   const { day, time } = istNow(now);
-  return lastRunDay !== day && time >= dailyAt;
+  const passed = times.filter((slotTime) => slotTime <= time);
+  if (passed.length === 0) return null;
+  const slot = `${day} ${passed[passed.length - 1]}`;
+  return lastSlot === null || slot > lastSlot ? slot : null;
 }
 
 /**
- * Keeps IPO data fresh on a long-running server (`next start`) with ONE full
- * refresh per day at IPO_REFRESH_DAILY_AT (IST, default 20:00: after the
- * exchanges publish listing prices and the day's GMP is in). The paid IPO
- * feed allows a limited number of calls per month, so restarts never trigger
- * extra runs: the last run day is kept in a small file. Runs never overlap,
- * and a failed run is retried at the next 10-minute check.
+ * Keeps IPO and GMP data fresh on a long-running server (`next start`) with
+ * a refresh at each configured IST time (default 09:00, 13:00 and 18:00).
+ * The paid IPO feed allows a limited number of calls per month, so restarts
+ * never trigger extra runs: the last completed slot is kept in a small file.
+ * Runs never overlap, and a failed run is retried at the next 10-minute
+ * check, at most MAX_ATTEMPTS_PER_SLOT times per slot.
  * Run it on a single instance only.
  */
 export function startRefreshScheduler(): void {
   if (state.__iponexaRefreshScheduler) return;
 
-  const configured = (process.env.IPO_REFRESH_DAILY_AT ?? DEFAULT_DAILY_AT).trim();
-  const dailyAt = /^([01]\d|2[0-3]):[0-5]\d$/.test(configured) ? configured : DEFAULT_DAILY_AT;
+  const times = parseRefreshTimes(process.env.IPO_REFRESH_TIMES, process.env.IPO_REFRESH_DAILY_AT);
 
   const tick = async () => {
     const scheduler = state.__iponexaRefreshScheduler;
-    const now = new Date();
-    const today = istNow(now).day;
+    if (!scheduler || scheduler.running) return;
     const saved = readState();
-    const attemptsToday = saved.attemptDay === today ? saved.attempts : 0;
-    if (!scheduler || scheduler.running || !isDailyRunDue(now, dailyAt, saved.lastRunDay)) return;
-    if (attemptsToday >= MAX_ATTEMPTS_PER_DAY) return;
+    const slot = dueRefreshSlot(new Date(), times, saved.lastSlot);
+    if (!slot) return;
+    const attempts = saved.attemptSlot === slot ? saved.attempts : 0;
+    if (attempts >= MAX_ATTEMPTS_PER_SLOT) return;
     scheduler.running = true;
-    writeState({ ...saved, attemptDay: today, attempts: attemptsToday + 1 });
+    writeState({ ...saved, attemptSlot: slot, attempts: attempts + 1 });
     try {
       const summary = await refreshIpoData();
-      writeState({ lastRunDay: today, attemptDay: today, attempts: attemptsToday + 1 });
-      logger.info("Daily IPO refresh finished", { ...summary });
+      writeState({ lastSlot: slot, attemptSlot: slot, attempts: attempts + 1 });
+      logger.info("IPO refresh finished", { slot, ...summary });
     } catch (error) {
-      logger.error("Daily IPO refresh failed", {
-        attempt: attemptsToday + 1,
-        maxAttempts: MAX_ATTEMPTS_PER_DAY,
+      logger.error("IPO refresh failed", {
+        slot,
+        attempt: attempts + 1,
+        maxAttempts: MAX_ATTEMPTS_PER_SLOT,
         error: error instanceof Error ? error.message : String(error),
       });
     } finally {
@@ -114,5 +132,5 @@ export function startRefreshScheduler(): void {
   setTimeout(() => {
     void tick();
   }, 60_000).unref();
-  logger.info("IPO refresh scheduler started", { dailyAtIst: dailyAt, lastRunDay: readState().lastRunDay });
+  logger.info("IPO refresh scheduler started", { timesIst: times, lastSlot: readState().lastSlot });
 }

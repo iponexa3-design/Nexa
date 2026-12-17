@@ -2,17 +2,47 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/services/ipo-refresh-service", () => ({ refreshIpoData: vi.fn() }));
 
-import { isDailyRunDue } from "@/jobs/refresh-scheduler";
+import { dueRefreshSlot, parseRefreshTimes } from "@/jobs/refresh-scheduler";
 
-describe("isDailyRunDue", () => {
-  it("runs once per IST day, only after the configured time", () => {
-    // 19:30 IST on 25 Oct: before 20:00.
-    expect(isDailyRunDue(new Date("2026-10-25T14:00:00Z"), "20:00", "2026-10-24")).toBe(false);
-    // 20:05 IST, not yet run today.
-    expect(isDailyRunDue(new Date("2026-10-25T14:35:00Z"), "20:00", "2026-10-24")).toBe(true);
-    // Already ran today: a restart later that night must not run again.
-    expect(isDailyRunDue(new Date("2026-10-25T17:00:00Z"), "20:00", "2026-10-25")).toBe(false);
-    // Never run before.
-    expect(isDailyRunDue(new Date("2026-10-25T15:00:00Z"), "20:00", null)).toBe(true);
+const TIMES = ["09:00", "13:00", "18:00"];
+/** A moment on 25 Oct 2026 at the given IST time. */
+const ist = (time: string) => new Date(`2026-10-25T${time}:00+05:30`);
+
+describe("dueRefreshSlot", () => {
+  it("runs each of the morning, noon and night slots once", () => {
+    expect(dueRefreshSlot(ist("08:50"), TIMES, "2026-10-24 18:00")).toBeNull();
+    expect(dueRefreshSlot(ist("09:05"), TIMES, "2026-10-24 18:00")).toBe("2026-10-25 09:00");
+    expect(dueRefreshSlot(ist("09:15"), TIMES, "2026-10-25 09:00")).toBeNull();
+    expect(dueRefreshSlot(ist("13:02"), TIMES, "2026-10-25 09:00")).toBe("2026-10-25 13:00");
+    expect(dueRefreshSlot(ist("18:01"), TIMES, "2026-10-25 13:00")).toBe("2026-10-25 18:00");
+  });
+
+  it("never runs again after a restart once the slot is done", () => {
+    expect(dueRefreshSlot(ist("23:00"), TIMES, "2026-10-25 18:00")).toBeNull();
+    // Older once-a-day state is read as the whole day done.
+    expect(dueRefreshSlot(ist("23:00"), TIMES, "2026-10-25 23:59")).toBeNull();
+  });
+
+  it("runs only the latest missed slot after downtime", () => {
+    expect(dueRefreshSlot(ist("15:00"), TIMES, "2026-10-24 18:00")).toBe("2026-10-25 13:00");
+  });
+
+  it("runs on first start once a slot has passed", () => {
+    expect(dueRefreshSlot(ist("10:00"), TIMES, null)).toBe("2026-10-25 09:00");
+    expect(dueRefreshSlot(ist("07:00"), TIMES, null)).toBeNull();
+  });
+});
+
+describe("parseRefreshTimes", () => {
+  it("defaults to morning, noon and night", () => {
+    expect(parseRefreshTimes(undefined, undefined)).toEqual(TIMES);
+  });
+
+  it("reads and sorts IPO_REFRESH_TIMES, ignoring invalid entries", () => {
+    expect(parseRefreshTimes("18:00, 09:30,25:00,abc", undefined)).toEqual(["09:30", "18:00"]);
+  });
+
+  it("falls back to the older single daily time", () => {
+    expect(parseRefreshTimes("", "18:00")).toEqual(["18:00"]);
   });
 });
