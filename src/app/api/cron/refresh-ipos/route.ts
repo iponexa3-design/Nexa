@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { refreshIpoData } from "@/services/ipo-refresh-service";
 
-// Fetching every status plus GMP/subscription per IPO takes a minute or two.
+// Fetching the IPO list plus GMP per IPO can take a minute or two.
 export const maxDuration = 300;
 
 /**
@@ -21,10 +21,7 @@ export async function GET(request: Request) {
 
   try {
     const summary = await refreshIpoData();
-    for (const path of ["/", "/gmp-tracker", "/open-ipos", "/upcoming-ipos", "/recently-listed-ipos", "/compare"]) {
-      revalidatePath(path);
-    }
-    revalidatePath("/ipo/[slug]", "page");
+    revalidatePath("/");
     return Response.json({ ok: true, ...summary });
   } catch (error) {
     console.error("Scheduled IPO refresh failed", error);

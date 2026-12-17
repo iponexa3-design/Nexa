@@ -13,10 +13,9 @@ async function main() {
     updated: summary.updated,
     skipped: summary.skipped,
   });
-  console.log("IPOs refreshed for GMP/subscription:", summary.marketDataTargets);
+  console.log("IPOs needing GMP:", summary.gmpTargets);
   console.log("GMP saved:", summary.gmpSaved);
-  console.log("Subscription snapshots saved:", summary.subscriptionSaved);
-  console.log("Listing prices filled from NSE/BSE:", summary.listingPricesFilled);
+  if (summary.apiUsage) console.log("API calls this month:", `${summary.apiUsage.count}/${summary.apiUsage.limit || "unlimited"}`);
   if (summary.failures > 0) console.log("Failures (see errors above):", summary.failures);
 }
 

@@ -6,15 +6,9 @@ vi.mock("@/services/ipo-ingest-service", () => ({
   ingestSubscription: vi.fn(async () => true),
 }));
 vi.mock("@/services/ipo-query-service", () => ({ clearIpoLiveCache: vi.fn() }));
-vi.mock("@/services/listing-price-service", () => ({
-  fillListingPrices: vi.fn(async () => ({ candidates: 0, filled: 0 })),
-}));
-vi.mock("@/services/registrar-service", () => ({
-  fillRegistrars: vi.fn(async () => ({ candidates: 0, filled: 0 })),
-}));
 vi.mock("@/providers", () => ({ getIpoDataProvider: vi.fn() }));
 
-import { needsGmp, needsMarketData, refreshIpoData } from "@/services/ipo-refresh-service";
+import { needsGmp, refreshIpoData } from "@/services/ipo-refresh-service";
 import type { IpoDataProvider } from "@/providers/ipo-data-provider";
 import type { NormalizedIpo } from "@/types/ipo";
 
@@ -24,23 +18,10 @@ function ipo(slug: string, dates: Partial<NormalizedIpo>): NormalizedIpo {
   return { slug, companyName: slug, ipoType: "MAINBOARD", exchange: "NSE", ...dates };
 }
 
-describe("needsMarketData", () => {
-  it("covers upcoming, open, awaiting-listing and recently listed IPOs", () => {
-    expect(needsMarketData(ipo("upcoming", { openDate: "2026-10-28" }), NOW)).toBe(true);
-    expect(needsMarketData(ipo("awaiting", { openDate: "2026-10-21", listingDate: "2026-10-28" }), NOW)).toBe(true);
-    expect(needsMarketData(ipo("recent", { openDate: "2026-10-01", listingDate: "2026-10-10" }), NOW)).toBe(true);
-  });
-
-  it("skips announced IPOs without dates and long-listed IPOs", () => {
-    expect(needsMarketData(ipo("announced", {}), NOW)).toBe(false);
-    expect(needsMarketData(ipo("old", { openDate: "2026-08-01", listingDate: "2026-08-08" }), NOW)).toBe(false);
-  });
-});
-
 describe("refreshIpoData", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("refreshes GMP for every IPO in its market window, with no fixed cap", async () => {
+  it("refreshes GMP for every dated IPO not yet listed, with no fixed cap", async () => {
     const dated = Array.from({ length: 40 }, (_, index) =>
       ipo(`ipo-${index}`, { openDate: "2026-10-27", closeDate: "2026-10-29" }),
     );
@@ -55,7 +36,7 @@ describe("refreshIpoData", () => {
     const summary = await refreshIpoData(provider, NOW);
 
     expect(summary.fetched).toBe(41);
-    expect(summary.marketDataTargets).toBe(40);
+    expect(summary.gmpTargets).toBe(40);
     expect(fetchGmp).toHaveBeenCalledTimes(40);
     expect(fetchGmp).not.toHaveBeenCalledWith("announced");
   });
@@ -96,12 +77,12 @@ describe("needsGmp", () => {
     expect(needsGmp(ipo("announced", {}), NOW)).toBe(false);
   });
 
-  it("skips GMP and announced IPOs when asked, to save paid calls", async () => {
+  it("skips GMP when asked, and announced IPOs by default, to save paid calls", async () => {
     const fetchIpos = vi.fn(async () => [ipo("a", { openDate: "2026-10-27" })]);
     const fetchGmp = vi.fn(async () => null);
     const provider: IpoDataProvider = { name: "test", fetchIpos, fetchGmp, fetchSubscription: async () => null };
 
-    const summary = await refreshIpoData(provider, NOW, { refreshGmp: false, includeAnnounced: false });
+    const summary = await refreshIpoData(provider, NOW, { refreshGmp: false });
 
     expect(fetchIpos).toHaveBeenCalledWith({ skipStatuses: ["announced"] });
     expect(fetchGmp).not.toHaveBeenCalled();
