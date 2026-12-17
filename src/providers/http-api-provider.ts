@@ -319,26 +319,34 @@ export class HttpApiProvider implements IpoDataProvider {
     return results;
   }
 
+  /**
+   * Latest GMP, or null when the feed has none for this IPO (empty series
+   * or 404). Other failures (rate limit, timeout, quota) are thrown, so the
+   * refresh logs and counts them instead of mistaking them for "no GMP".
+   */
   async fetchGmp(ipoSlug: string): Promise<NormalizedGmp | null> {
+    let response: IpoAlertsGmpResponse;
     try {
-      const response = await this.request<IpoAlertsGmpResponse>(`/ipos/${encodeURIComponent(ipoSlug)}/gmp`);
-      const latest = response.series?.at(-1);
-      if (!latest || latest.price === undefined || latest.price === null) {
-        return null;
-      }
+      response = await this.request<IpoAlertsGmpResponse>(`/ipos/${encodeURIComponent(ipoSlug)}/gmp`);
+    } catch (error) {
+      if (error instanceof Error && / failed with status 404$/.test(error.message)) return null;
+      throw error;
+    }
 
-      const gmpValue = Number(latest.price);
-      if (!Number.isFinite(gmpValue)) return null;
-
-      return {
-        ipoSlug,
-        gmp: gmpValue,
-        source: "ipoalerts",
-        sourceUpdatedAt: latest.timestamp ?? response.meta?.to ?? null,
-      };
-    } catch {
+    const latest = response.series?.at(-1);
+    if (!latest || latest.price === undefined || latest.price === null) {
       return null;
     }
+
+    const gmpValue = Number(latest.price);
+    if (!Number.isFinite(gmpValue)) return null;
+
+    return {
+      ipoSlug,
+      gmp: gmpValue,
+      source: "ipoalerts",
+      sourceUpdatedAt: latest.timestamp ?? response.meta?.to ?? null,
+    };
   }
 
   async fetchSubscription(

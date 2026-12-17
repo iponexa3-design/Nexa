@@ -10,6 +10,8 @@ export interface RefreshSummary extends IngestSummary {
   fetched: number;
   gmpTargets: number;
   gmpSaved: number;
+  /** IPOs the feed has no GMP for yet (empty series). */
+  noGmp: string[];
   failures: number;
   /** Paid API requests used this month, when the provider counts them. */
   apiUsage: { month: string; count: number; limit: number } | null;
@@ -53,11 +55,13 @@ export async function refreshIpoData(
   const gmpTargets = refreshGmp ? ipos.filter((ipo) => needsGmp(ipo, now)) : [];
 
   let gmpSaved = 0;
+  const noGmp: string[] = [];
   let failures = 0;
   for (const ipo of gmpTargets) {
     try {
       const gmp = await provider.fetchGmp(ipo.slug);
-      if (gmp && (await ingestGmp(gmp))) gmpSaved++;
+      if (!gmp) noGmp.push(ipo.slug);
+      else if (await ingestGmp(gmp)) gmpSaved++;
     } catch (error) {
       failures++;
       logger.error("Failed to fetch/save GMP", {
@@ -75,6 +79,7 @@ export async function refreshIpoData(
     ...ingest,
     gmpTargets: gmpTargets.length,
     gmpSaved,
+    noGmp,
     failures,
     apiUsage: provider.apiUsage?.() ?? null,
   };

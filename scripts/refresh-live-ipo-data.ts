@@ -15,6 +15,7 @@ async function main() {
   });
   console.log("IPOs needing GMP:", summary.gmpTargets);
   console.log("GMP saved:", summary.gmpSaved);
+  if (summary.noGmp.length > 0) console.log("No GMP at source yet:", summary.noGmp.join(", "));
   if (summary.apiUsage) console.log("API calls this month:", `${summary.apiUsage.count}/${summary.apiUsage.limit || "unlimited"}`);
   if (summary.failures > 0) console.log("Failures (see errors above):", summary.failures);
 }

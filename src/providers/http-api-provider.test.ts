@@ -395,3 +395,44 @@ describe("HttpApiProvider.fetchIpos", () => {
     expect(items.map((item) => item.slug)).toEqual(["eq", "sme", "announced"]);
   });
 });
+
+describe("HttpApiProvider.fetchGmp", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const provider = () => new HttpApiProvider({ name: "test", baseUrl: "https://api.example.test" });
+  const reply = (status: number, body: unknown = {}) => ({
+    ok: status < 400,
+    status,
+    headers: new Headers(),
+    json: async () => body,
+  });
+
+  it("returns the latest point of the series", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(200, {
+      series: [
+        { timestamp: "2026-12-15T00:00:00.000Z", price: 50 },
+        { timestamp: "2026-12-16T00:00:00.000Z", price: 52.5 },
+      ],
+    })));
+    await expect(provider().fetchGmp("atomberg")).resolves.toEqual({
+      ipoSlug: "atomberg",
+      gmp: 52.5,
+      source: "ipoalerts",
+      sourceUpdatedAt: "2026-12-16T00:00:00.000Z",
+    });
+  });
+
+  it("returns null when the feed has no GMP for the IPO", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(200, { series: [] })));
+    await expect(provider().fetchGmp("prismoyo")).resolves.toBeNull();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(404)));
+    await expect(provider().fetchGmp("unknown")).resolves.toBeNull();
+  });
+
+  it("throws on other failures instead of reporting them as no GMP", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(403)));
+    await expect(provider().fetchGmp("fibe")).rejects.toThrow("status 403");
+  });
+});
