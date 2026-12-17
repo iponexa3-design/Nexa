@@ -47,8 +47,7 @@ export default async function HomePage(props: PageProps<"/">) {
   const typeParam = first(params.type).toUpperCase() as TypeFilter;
   const type: TypeFilter = typeParam === "MAINBOARD" || typeParam === "SME" ? typeParam : "all";
 
-  // Listed IPOs and undated announcements are left out: only issues whose GMP still matters.
-  const active = data.rows.filter((row) => row.category !== "listed" && row.openDate !== null);
+  const active = activeRows(data.rows);
   const ofType = active.filter((row) => type === "all" || row.ipoType === type);
   const rows = ofType.filter((row) => tab === "all" || row.category === tab);
   const countFor = (key: Tab) => ofType.filter((row) => key === "all" || row.category === key).length;
@@ -195,6 +194,21 @@ export default async function HomePage(props: PageProps<"/">) {
         unofficial and refreshed once a day in the evening.
       </p>
     </div>
+  );
+}
+
+/**
+ * Only issues whose GMP still matters: listed IPOs and undated announcements
+ * are left out, and so are issues closed over 30 days ago that never got a
+ * listing date (withdrawn or stuck in the feed).
+ */
+function activeRows(rows: GmpTrackerRow[]): GmpTrackerRow[] {
+  const staleBefore = Date.now() - 30 * 86_400_000;
+  return rows.filter(
+    (row) =>
+      row.category !== "listed" &&
+      row.openDate !== null &&
+      !(row.listingDate === null && row.closeDate !== null && Date.parse(row.closeDate) < staleBefore),
   );
 }
 

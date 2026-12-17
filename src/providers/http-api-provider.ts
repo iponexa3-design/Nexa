@@ -271,20 +271,30 @@ export class HttpApiProvider implements IpoDataProvider {
     for (const status of this.statuses.filter((item) => !skip.has(item))) {
       try {
         if (TAIL_STATUSES.has(status)) {
-          // "closed" holds every past issue, oldest first, so the newest
-          // closures (IPOs awaiting listing) are on the last pages. Walk
-          // backwards until a whole page is older than the lookback window,
-          // so a busy week can never push a recent IPO out of reach.
+          // "closed" holds every past issue (1,800+). IPOAlerts has served
+          // it both oldest-first and newest-first, so read page 1 and walk
+          // from whichever end holds the newest closures (IPOs awaiting
+          // listing), stopping once a whole page is older than the lookback
+          // window, so a busy week can never push a recent IPO out of reach.
           const cutoff = Date.now() - this.closedLookbackDays * 86_400_000;
+          const dateOf = (item: IpoAlertsIpo) =>
+            Date.parse(item.listingDate ?? item.endDate ?? item.startDate ?? "");
           const isRecent = (item: IpoAlertsIpo) => {
-            const time = Date.parse(item.listingDate ?? item.endDate ?? item.startDate ?? "");
+            const time = dateOf(item);
             // Undated records cannot be ruled out, so keep them.
             return !Number.isFinite(time) || time >= cutoff;
           };
           const first = await fetchPage(status, 1);
           const totalPages = first.meta?.totalPages ?? 1;
+          const newestFirst = (first.ipos ?? []).some((item) => {
+            const time = dateOf(item);
+            return Number.isFinite(time) && time >= cutoff;
+          });
+          const pages = Array.from({ length: totalPages }, (_, index) =>
+            newestFirst ? index + 1 : totalPages - index,
+          );
           let pagesRead = 0;
-          for (let page = totalPages; page >= 1; page--) {
+          for (const page of pages) {
             if (pagesRead >= this.closedMaxPages) {
               console.warn(`${this.name}: stopped reading "${status}" after ${this.closedMaxPages} pages; older IPOs in the window may be missing`);
               break;

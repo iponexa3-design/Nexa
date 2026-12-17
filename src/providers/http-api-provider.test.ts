@@ -371,6 +371,51 @@ describe("HttpApiProvider.fetchIpos", () => {
     expect(items.map((item) => item.slug)).toEqual(["closed-591", "closed-590"]);
   });
 
+  it("walks a newest-first closed list forwards from page 1", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-17T15:00:00Z"));
+    // Page 1 and 2 are recent; 3 is entirely older than 7 days.
+    const listingDateByPage: Record<number, string> = {
+      1: "2026-12-18",
+      2: "2026-12-12",
+      3: "2026-11-20",
+      603: "2017-01-05",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const page = Number(new URL(String(input)).searchParams.get("page"));
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({
+          meta: { count: 1809, totalPages: 603, page, limit: 3 },
+          ipos: [{
+            slug: `closed-${page}`,
+            name: `Closed ${page}`,
+            type: "EQ",
+            priceRange: "100-110",
+            listingDate: listingDateByPage[page],
+          }],
+        }),
+      } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const provider = new HttpApiProvider({
+      name: "http-api",
+      baseUrl: "https://api.ipoalerts.in",
+      statuses: ["closed"],
+      pageLimit: 3,
+      closedLookbackDays: 7,
+    });
+    const items = await provider.fetchIpos();
+    vi.useRealTimers();
+
+    const pages = fetchMock.mock.calls.map((call) => new URL(String(call[0])).searchParams.get("page"));
+    expect(pages).toEqual(["1", "2", "3"]);
+    expect(items.map((item) => item.slug)).toEqual(["closed-1", "closed-2"]);
+  });
+
   it("skips debt, rights and OFS issues but keeps equity, SME and undated announced IPOs", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,
