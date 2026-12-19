@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 // Personal, password-protected board: never indexed or followed.
 export const metadata: Metadata = {
-  title: "IPO GMP",
+  title: "IPONexa · IPO listing score",
   robots: { index: false, follow: false },
 };
 

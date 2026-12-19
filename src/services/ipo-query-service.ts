@@ -35,6 +35,8 @@ import type { IpoType } from "@/generated/prisma/enums";
 
 export interface IpoListItem extends IpoDerivedFigures {
   slug: string;
+  /** Exchange ticker, used to look up live NSE subscription. */
+  symbol: string | null;
   companyName: string;
   ipoType: IpoType;
   exchange: string;
@@ -207,6 +209,7 @@ export async function getGmpTrackerData(): Promise<GmpTrackerData> {
 export function toTrackerRow(item: IpoListItem): GmpTrackerRow {
   return {
     slug: item.slug,
+    symbol: item.symbol,
     companyName: item.companyName,
     ipoType: item.ipoType,
     exchange: item.exchange,
@@ -486,6 +489,7 @@ function toListItem(ipo: IpoWithLatestRecords, now: Date): IpoListItem {
 
   const base = {
     slug: ipo.slug,
+    symbol: ipo.symbol ?? null,
     companyName: ipo.companyName,
     ipoType: ipo.ipoType,
     exchange: ipo.exchange,
@@ -586,6 +590,7 @@ function pickLatestSubscription(
 function liveToListItem(ipo: NormalizedIpo, now: Date): IpoListItem {
   const base = {
     slug: ipo.slug,
+    symbol: ipo.symbol ?? null,
     companyName: ipo.companyName,
     ipoType: ipo.ipoType,
     exchange: ipo.exchange,

@@ -14,7 +14,10 @@
     "refresh:live": "tsx scripts/refresh-live-ipo-data.ts",
     "test": "vitest run",
     "gmp:set": "tsx scripts/set-gmp.ts",
-    "ipos:dedupe": "tsx scripts/dedupe-ipos.ts"
+    "ipos:dedupe": "tsx scripts/dedupe-ipos.ts",
+    "history:collect": "tsx scripts/collect-ipo-history.ts",
+    "indicator:evaluate": "tsx scripts/evaluate-predictor.ts",
+    "indicator:refresh": "tsx scripts/refresh-indicators.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",

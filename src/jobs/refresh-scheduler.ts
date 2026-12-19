@@ -1,9 +1,19 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { refreshLiveIndicators, updateIpoHistory } from "@/services/ipo-indicator-service";
 import { refreshIpoData } from "@/services/ipo-refresh-service";
+import { recordPredictions } from "@/services/prediction-log";
 import { logger } from "@/utils/logger";
 
-const CHECK_EVERY_MS = 10 * 60_000;
+/** Live NSE subscription for open IPOs (free data): weekdays, during bidding hours. */
+const LIVE_EVERY_MS = 30 * 60_000;
+const LIVE_WINDOW = { from: "10:00", to: "19:30" };
+/** Institutions bid mostly in the last afternoon, so subscription is fetched more often then. */
+const LIVE_RUSH = { from: "12:00", to: "17:15", everyMs: 10 * 60_000 };
+/** Newly listed IPOs are added to the indicator's history once a day, after this time. */
+const HISTORY_AFTER = "19:30";
+
+const CHECK_EVERY_MS = 5 * 60_000;
 /** Failed runs are retried at most this many times per slot, to protect the API quota. */
 const MAX_ATTEMPTS_PER_SLOT = 3;
 /** Morning, noon and night (IST). Override with IPO_REFRESH_TIMES="09:00,13:00,18:00". */
@@ -16,11 +26,14 @@ const state = globalThis as typeof globalThis & {
   __iponexaRefreshScheduler?: {
     running: boolean;
     timer: NodeJS.Timeout;
+    liveRunning?: boolean;
+    liveLastRun?: number | null;
+    historyDay?: string | null;
   };
 };
 
-/** "YYYY-MM-DD" and "HH:MM" in IST. */
-function istNow(date: Date): { day: string; time: string } {
+/** "YYYY-MM-DD", "HH:MM" and weekday ("Mon"…) in IST. */
+function istNow(date: Date): { day: string; time: string; weekday: string } {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
@@ -29,12 +42,27 @@ function istNow(date: Date): { day: string; time: string } {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    weekday: "short",
   }).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
   return {
     day: `${get("year")}-${get("month")}-${get("day")}`,
     time: `${get("hour")}:${get("minute")}`,
+    weekday: get("weekday"),
   };
+}
+
+/**
+ * True when live subscription should be fetched: weekdays 10:00–19:30 IST,
+ * every 30 minutes, and every 10 minutes from noon to the 5 pm close, when
+ * last-day bids pour in. Pure, for tests.
+ */
+export function isLiveRunDue(now: Date, lastRunAt: number | null): boolean {
+  const { time, weekday } = istNow(now);
+  if (weekday === "Sat" || weekday === "Sun") return false;
+  if (time < LIVE_WINDOW.from || time > LIVE_WINDOW.to) return false;
+  const every = time >= LIVE_RUSH.from && time <= LIVE_RUSH.to ? LIVE_RUSH.everyMs : LIVE_EVERY_MS;
+  return lastRunAt === null || now.getTime() - lastRunAt >= every - 60_000;
 }
 
 /**
@@ -124,13 +152,44 @@ export function startRefreshScheduler(): void {
     }
   };
 
-  const timer = setInterval(() => {
-    void tick();
-  }, CHECK_EVERY_MS);
+  // Free NSE data for the listing-gain indicator: live subscription for open
+  // IPOs, and once a day, newly listed IPOs added to the model's history.
+  const liveTick = async () => {
+    const scheduler = state.__iponexaRefreshScheduler;
+    if (!scheduler || scheduler.liveRunning) return;
+    const now = new Date();
+    const { day, time } = istNow(now);
+    const liveDue = isLiveRunDue(now, scheduler.liveLastRun ?? null);
+    const historyDue = time >= HISTORY_AFTER && scheduler.historyDay !== day;
+    if (!liveDue && !historyDue) return;
+    scheduler.liveRunning = true;
+    try {
+      if (liveDue) {
+        scheduler.liveLastRun = now.getTime();
+        const result = await refreshLiveIndicators(now);
+        if (result.updated > 0) logger.info("Live IPO indicators updated", { ...result });
+      }
+      if (historyDue) {
+        scheduler.historyDay = day;
+        const size = await updateIpoHistory();
+        logger.info("IPO history updated", { ipos: size });
+      }
+      // Save every score as shown, and check listed ones against the real listing.
+      const log = await recordPredictions(now);
+      if (log.settled > 0) logger.info("Prediction log: listings settled", { ...log });
+    } catch (error) {
+      logger.error("Indicator data update failed", { error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      scheduler.liveRunning = false;
+    }
+  };
+
+  const run = () => {
+    void tick().then(liveTick);
+  };
+  const timer = setInterval(run, CHECK_EVERY_MS);
   timer.unref();
-  state.__iponexaRefreshScheduler = { running: false, timer };
-  setTimeout(() => {
-    void tick();
-  }, 60_000).unref();
+  state.__iponexaRefreshScheduler = { running: false, timer, liveRunning: false, liveLastRun: null, historyDay: null };
+  setTimeout(run, 60_000).unref();
   logger.info("IPO refresh scheduler started", { timesIst: times, lastSlot: readState().lastSlot });
 }

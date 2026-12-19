@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/services/ipo-refresh-service", () => ({ refreshIpoData: vi.fn() }));
+vi.mock("@/services/ipo-indicator-service", () => ({ refreshLiveIndicators: vi.fn(), updateIpoHistory: vi.fn() }));
+vi.mock("@/services/prediction-log", () => ({ recordPredictions: vi.fn() }));
 
-import { dueRefreshSlot, parseRefreshTimes } from "@/jobs/refresh-scheduler";
+import { dueRefreshSlot, isLiveRunDue, parseRefreshTimes } from "@/jobs/refresh-scheduler";
 
 const TIMES = ["09:00", "13:00", "18:00"];
 /** A moment on 25 Oct 2026 at the given IST time. */
@@ -44,5 +46,29 @@ describe("parseRefreshTimes", () => {
 
   it("falls back to the older single daily time", () => {
     expect(parseRefreshTimes("", "18:00")).toEqual(["18:00"]);
+  });
+});
+
+describe("isLiveRunDue", () => {
+  // Tue 27 Oct 2026.
+  const tuesday = (time: string) => new Date(`2026-10-27T${time}:00+05:30`);
+
+  it("runs on weekdays during bidding hours, every 30 minutes in the morning", () => {
+    expect(isLiveRunDue(tuesday("10:30"), null)).toBe(true);
+    expect(isLiveRunDue(tuesday("10:40"), tuesday("10:30").getTime())).toBe(false);
+    expect(isLiveRunDue(tuesday("11:00"), tuesday("10:30").getTime())).toBe(true);
+    expect(isLiveRunDue(tuesday("18:10"), tuesday("18:00").getTime())).toBe(false);
+  });
+
+  it("runs every 10 minutes from noon to the 5 pm close", () => {
+    expect(isLiveRunDue(tuesday("13:05"), tuesday("13:00").getTime())).toBe(false);
+    expect(isLiveRunDue(tuesday("13:10"), tuesday("13:00").getTime())).toBe(true);
+    expect(isLiveRunDue(tuesday("16:50"), tuesday("16:40").getTime())).toBe(true);
+  });
+
+  it("stays idle outside 10:00-19:30 IST and at weekends", () => {
+    expect(isLiveRunDue(tuesday("09:30"), null)).toBe(false);
+    expect(isLiveRunDue(tuesday("20:00"), null)).toBe(false);
+    expect(isLiveRunDue(new Date("2026-10-31T13:00:00+05:30"), null)).toBe(false);
   });
 });

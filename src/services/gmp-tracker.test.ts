@@ -180,6 +180,7 @@ describe("classifyGmpFreshness", () => {
 function row(overrides: Partial<GmpTrackerRow>): GmpTrackerRow {
   return {
     slug: "x",
+    symbol: null,
     companyName: "X Ltd",
     ipoType: "MAINBOARD",
     exchange: "NSE",

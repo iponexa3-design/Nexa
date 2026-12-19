@@ -110,6 +110,7 @@ export function trackerCategoryOf(status: ComputedIpoStatus): TrackerCategory {
 /** Serializable row handed to the client-side tracker (dates as ISO strings). */
 export interface GmpTrackerRow extends IpoDerivedFigures {
   slug: string;
+  symbol: string | null;
   companyName: string;
   ipoType: IpoType;
   exchange: string;
