@@ -85,6 +85,7 @@ async function get(
   dated: string | null = null,
 ): Promise<Buffer | null> {
   const file = cacheName ? join(CACHE, cacheName) : null;
+  if (file) mkdirSync(dirname(file), { recursive: true });
   if (file && existsSync(file)) {
     const cached = readFileSync(file);
     return cached.length === 0 ? null : cached;
@@ -95,12 +96,12 @@ async function get(
       await sleep(delayMs * (attempt + 1));
       const response = await fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(40_000) });
       if (response.status === 404) {
-        if (file && !recent) writeFileSync(file, "");
+        if (file && !recent) saveCache(file, "");
         return null;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const body = Buffer.from(await response.arrayBuffer());
-      if (file) writeFileSync(file, body);
+      if (file) saveCache(file, body);
       return body;
     } catch (error) {
       if (attempt === 3) {
@@ -111,6 +112,15 @@ async function get(
     }
   }
   return null;
+}
+
+/** A failed cache write must not look like a failed download (which is retried). */
+function saveCache(file: string, body: Buffer | string): void {
+  try {
+    writeFileSync(file, body);
+  } catch (error) {
+    console.warn(`  ! cache ${file}: ${error instanceof Error ? error.message : error}`);
+  }
 }
 
 /** First file of a zip archive (NSE bhavcopies hold exactly one CSV). */
