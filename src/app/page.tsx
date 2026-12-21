@@ -3,14 +3,14 @@ import { AutoRefresh } from "@/components/board/AutoRefresh";
 import { IpoCard } from "@/components/board/IpoCard";
 import { currentTime, timingOf, type Timing } from "@/components/board/timing";
 import { APPLY_FROM, CONSIDER_FROM, VERDICT_STYLE, verdictOf, type Verdict } from "@/components/board/verdict";
-import { VerdictPill } from "@/components/board/VerdictPill";
+import { VerdictWithStatus } from "@/components/board/VerdictPill";
 import { IndicatorAccuracy } from "@/components/indicator/IndicatorAccuracy";
 import { pct, scoreBand, tone } from "@/components/indicator/IpoIndicator";
 import { bandFor, readBacktest, readHoldout, type BacktestSummary } from "@/components/indicator/track-record";
 import { getIndicators, type Indicator } from "@/services/ipo-indicator-service";
 import { getGmpTrackerData } from "@/services/ipo-query-service";
 import type { GmpTrackerRow } from "@/services/gmp-tracker";
-import { formatDateTime } from "@/utils/format";
+import { formatDateTime, formatShortDate } from "@/utils/format";
 
 type TypeFilter = "all" | "MAINBOARD" | "SME";
 
@@ -170,11 +170,7 @@ function DecisionBoard({ entries, type }: { entries: Entry[]; type: TypeFilter }
                     <div className="truncate text-sm font-bold text-slate-900">{row.companyName.replace(/\s+limited$/i, "")}</div>
                     <div className={`text-xs ${timing.urgent ? "font-semibold text-amber-700" : "text-slate-500"}`}>
                       {row.ipoType === "SME" ? "SME · " : ""}
-                      {timing.closedToday ? (
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Closed · final call</span>
-                      ) : (
-                        timing.label
-                      )}
+                      {timing.closedToday ? (row.listingDate ? `Lists ${formatShortDate(row.listingDate)}` : "Final call") : timing.label}
                     </div>
                   </div>
                   <div className="hidden text-right sm:block">
@@ -194,7 +190,7 @@ function DecisionBoard({ entries, type }: { entries: Entry[]; type: TypeFilter }
                     <div className="text-[10px] uppercase tracking-[0.08em] text-slate-400">Expected</div>
                   </div>
                   <div className="row-span-2 flex justify-end sm:row-span-1">
-                    <VerdictPill verdict={verdict} size="sm" />
+                    <VerdictWithStatus verdict={verdict} row={row} timing={timing} size="sm" />
                   </div>
                   {indicator ? (
                     <div className="text-xs tabular-nums text-slate-500 sm:hidden">

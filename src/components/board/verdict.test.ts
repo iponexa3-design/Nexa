@@ -30,19 +30,19 @@ describe("verdictOf", () => {
     expect(verdictOf(ipo, indicator(20), timingOf(ipo, ist("21", "16:59")), null).kind).toBe("avoid");
   });
 
-  it("keeps the final call on the close day until midnight, then marks it closed", () => {
+  it("keeps the final call after bidding closes", () => {
     const ipo = row({});
     const evening = timingOf(ipo, ist("21", "17:00"));
     expect(evening.closedToday).toBe(true);
     expect(verdictOf(ipo, indicator(85), evening, null).kind).toBe("apply");
     expect(verdictOf(ipo, indicator(20), timingOf(ipo, ist("21", "23:50")), null).kind).toBe("avoid");
     const nextDay = row({ category: "closed" });
-    expect(verdictOf(nextDay, indicator(85), timingOf(nextDay, ist("22", "00:10")), null).kind).toBe("closed");
+    expect(verdictOf(nextDay, indicator(85), timingOf(nextDay, ist("22", "00:10")), null).kind).toBe("apply");
   });
 
   it("marks closed and upcoming issues", () => {
     const closed = row({ category: "closed" });
-    expect(verdictOf(closed, indicator(85), timingOf(closed, ist("22", "10:00")), null).kind).toBe("closed");
+    expect(verdictOf(closed, undefined, timingOf(closed, ist("22", "10:00")), null).kind).toBe("closed");
     const upcoming = row({ category: "upcoming" });
     expect(verdictOf(upcoming, undefined, timingOf(upcoming, ist("15", "10:00")), null).kind).toBe("upcoming");
   });

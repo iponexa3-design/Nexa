@@ -35,17 +35,11 @@ export function verdictOf(row: GmpTrackerRow, indicator: Indicator | undefined, 
   if (row.category === "upcoming") {
     return { kind: "upcoming", label: "Upcoming", reason: row.openDate ? `Bidding opens ${dayLabel(row.openDate)}.` : "Dates not announced yet." };
   }
-  // Closed at 5 pm today: keep showing the final call until midnight.
-  if (timing.closedToday && indicator) {
+  // Bidding over: keep showing the final call (the status shows "Closed" under it).
+  if (timing.biddingOver) {
+    if (!indicator) return { kind: "closed", label: "Closed", reason: "Bidding closed." };
     const call = scoreVerdict(indicator.prediction.score, band);
     return { ...call, reason: `Final call at the 5 pm close. ${call.reason}` };
-  }
-  if (timing.biddingOver) {
-    return {
-      kind: "closed",
-      label: "Closed",
-      reason: indicator ? `Bidding closed. Expected listing ${pct(indicator.prediction.expectedGain)}.` : "Bidding closed.",
-    };
   }
   if (!indicator) return { kind: "nodata", label: "No data", reason: "No NSE subscription data yet." };
   if (!timing.decisionOpen) {

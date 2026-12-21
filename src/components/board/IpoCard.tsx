@@ -1,6 +1,6 @@
 import type { Timing } from "@/components/board/timing";
 import { VERDICT_STYLE, type Verdict } from "@/components/board/verdict";
-import { VerdictPill } from "@/components/board/VerdictPill";
+import { VerdictWithStatus } from "@/components/board/VerdictPill";
 import { IndicatorDetails, RangeBar, ScoreGauge, SubscriptionBars, pct, tone } from "@/components/indicator/IpoIndicator";
 import type { GmpTrackerRow } from "@/services/gmp-tracker";
 import type { Indicator } from "@/services/ipo-indicator-service";
@@ -44,7 +44,7 @@ export function IpoCard({ row, indicator, timing, verdict, open }: IpoCardProps)
             <span className="tabular-nums">{facts.join(" · ")}</span>
           </div>
         </div>
-        <VerdictPill verdict={verdict} />
+        <VerdictWithStatus verdict={verdict} row={row} timing={timing} />
       </header>
 
       <p className="mx-5 mt-4 flex items-start gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-[13px] leading-5 text-slate-700 sm:mx-6">
