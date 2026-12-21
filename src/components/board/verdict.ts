@@ -35,6 +35,11 @@ export function verdictOf(row: GmpTrackerRow, indicator: Indicator | undefined, 
   if (row.category === "upcoming") {
     return { kind: "upcoming", label: "Upcoming", reason: row.openDate ? `Bidding opens ${dayLabel(row.openDate)}.` : "Dates not announced yet." };
   }
+  // Closed at 5 pm today: keep showing the final call until midnight.
+  if (timing.closedToday && indicator) {
+    const call = scoreVerdict(indicator.prediction.score, band);
+    return { ...call, reason: `Final call at the 5 pm close. ${call.reason}` };
+  }
   if (timing.biddingOver) {
     return {
       kind: "closed",

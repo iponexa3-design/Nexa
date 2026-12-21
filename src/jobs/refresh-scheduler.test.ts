@@ -53,14 +53,15 @@ describe("isLiveRunDue", () => {
   // Tue 27 Oct 2026.
   const tuesday = (time: string) => new Date(`2026-10-27T${time}:00+05:30`);
 
-  it("runs on weekdays during bidding hours, every 30 minutes in the morning", () => {
-    expect(isLiveRunDue(tuesday("10:30"), null)).toBe(true);
-    expect(isLiveRunDue(tuesday("10:40"), tuesday("10:30").getTime())).toBe(false);
-    expect(isLiveRunDue(tuesday("11:00"), tuesday("10:30").getTime())).toBe(true);
+  it("runs every 30 minutes after the close while final figures settle", () => {
+    expect(isLiveRunDue(tuesday("18:00"), null)).toBe(true);
     expect(isLiveRunDue(tuesday("18:10"), tuesday("18:00").getTime())).toBe(false);
+    expect(isLiveRunDue(tuesday("18:30"), tuesday("18:00").getTime())).toBe(true);
   });
 
-  it("runs every 10 minutes from noon to the 5 pm close", () => {
+  it("runs every 10 minutes from 10 am to the 5 pm close", () => {
+    expect(isLiveRunDue(tuesday("10:00"), null)).toBe(true);
+    expect(isLiveRunDue(tuesday("10:10"), tuesday("10:00").getTime())).toBe(true);
     expect(isLiveRunDue(tuesday("13:05"), tuesday("13:00").getTime())).toBe(false);
     expect(isLiveRunDue(tuesday("13:10"), tuesday("13:00").getTime())).toBe(true);
     expect(isLiveRunDue(tuesday("16:50"), tuesday("16:40").getTime())).toBe(true);

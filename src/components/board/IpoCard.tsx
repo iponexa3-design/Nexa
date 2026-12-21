@@ -32,7 +32,11 @@ export function IpoCard({ row, indicator, timing, verdict, open }: IpoCardProps)
             <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] ${row.ipoType === "SME" ? "bg-[#f5ecdc] text-[#7a5525]" : "bg-[#e3efee] text-[#174a52]"}`}>
               {row.ipoType === "SME" ? "SME" : "Mainboard"}
             </span>
-            <span className={`inline-flex items-center gap-1.5 font-semibold ${timing.urgent ? "text-amber-700" : "text-slate-600"}`}>
+            <span
+              className={`inline-flex items-center gap-1.5 ${
+                timing.closedToday ? "text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400" : timing.urgent ? "font-semibold text-amber-700" : "font-semibold text-slate-600"
+              }`}
+            >
               {timing.urgent ? <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" aria-hidden="true" /> : null}
               {timing.label}
             </span>
@@ -93,7 +97,10 @@ function IndicatorBody({ row, indicator, open }: { row: GmpTrackerRow; indicator
         </div>
 
         <div>
-          <div className="mb-2 text-[11px] font-medium text-slate-500">Subscription so far (NSE)</div>
+          <div className="mb-2 flex justify-between text-[11px] font-medium text-slate-500">
+            <span>Subscription so far (NSE)</span>
+            <span className="text-slate-400">{new Date(indicator.fetchedAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" })}</span>
+          </div>
           <SubscriptionBars indicator={indicator} ipoType={row.ipoType} />
           <LastGmp row={row} />
         </div>

@@ -15,9 +15,11 @@ export interface Timing {
   decisionOpen: boolean;
   /** Bidding is over (closed earlier, or after 5 pm on the close date). */
   biddingOver: boolean;
+  /** Bidding closed at 5 pm today: the final call stays on the board until midnight. */
+  closedToday: boolean;
 }
 
-const base = { urgent: false, closesToday: false, decisionOpen: false, biddingOver: false };
+const base = { urgent: false, closesToday: false, decisionOpen: false, biddingOver: false, closedToday: false };
 
 /** Where the IPO is in its timeline, relative to `now`. */
 export function timingOf(row: GmpTrackerRow, now: number): Timing {
@@ -26,7 +28,7 @@ export function timingOf(row: GmpTrackerRow, now: number): Timing {
     if (!row.closeDate) return { ...base, label: "Bidding open" };
     if (dayOf(row.closeDate) === today) {
       const at = (time: string) => Date.parse(`${today}T${time}:00+05:30`);
-      if (now >= at("17:00")) return { ...base, label: "Bidding closed today", biddingOver: true };
+      if (now >= at("17:00")) return { ...base, label: "Closed today, 5 pm", biddingOver: true, closedToday: true };
       return { ...base, label: "Closes today, 5 pm", urgent: true, closesToday: true, decisionOpen: now >= at("15:00") };
     }
     return { ...base, label: `Closes ${dayLabel(row.closeDate)}` };

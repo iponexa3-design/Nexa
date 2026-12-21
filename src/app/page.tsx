@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AutoRefresh } from "@/components/board/AutoRefresh";
 import { IpoCard } from "@/components/board/IpoCard";
 import { currentTime, timingOf, type Timing } from "@/components/board/timing";
 import { APPLY_FROM, CONSIDER_FROM, VERDICT_STYLE, verdictOf, type Verdict } from "@/components/board/verdict";
@@ -63,9 +64,12 @@ export default async function HomePage(props: PageProps<"/">) {
       }),
   }));
   const biddingNow = sections.find((section) => section.key === "open")?.entries ?? [];
+  // When the live NSE scores were last fetched (they refresh every 10 minutes while bidding).
+  const scoresAt = Object.values(indicators).reduce<string | null>((latest, item) => (latest === null || item.fetchedAt > latest ? item.fetchedAt : latest), null);
 
   return (
     <div className="min-h-screen">
+      <AutoRefresh />
       <div className="bg-[#0b2226] bg-[radial-gradient(ellipse_at_85%_-10%,rgba(56,150,150,0.45),transparent_55%)] text-white">
         <div className="mx-auto max-w-[1080px] px-4 pb-28 pt-6 sm:px-6">
           <div className="flex items-center justify-between">
@@ -73,7 +77,18 @@ export default async function HomePage(props: PageProps<"/">) {
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-[#3a9c9c] to-[#174a52] text-sm font-black ring-1 ring-white/20">N</span>
               <span className="text-lg font-black tracking-tight">IPONexa</span>
             </div>
-            <span className="text-xs text-white/55">{data.dataUpdatedAt ? `Updated ${formatDateTime(data.dataUpdatedAt)} IST` : "No data yet"}</span>
+            <span className="text-right text-xs leading-5 text-white/60">
+              {scoresAt ? (
+                <>
+                  <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 align-middle" aria-hidden="true" />
+                  Scores updated {formatTime(scoresAt)}
+                </>
+              ) : data.dataUpdatedAt ? (
+                `Updated ${formatDateTime(data.dataUpdatedAt)} IST`
+              ) : (
+                "No data yet"
+              )}
+            </span>
           </div>
           <h1 className="mt-10 text-3xl font-black tracking-tight sm:text-[40px]">IPO listing score</h1>
           <p className="mt-2 max-w-xl text-sm leading-6 text-white/65">
@@ -155,7 +170,11 @@ function DecisionBoard({ entries, type }: { entries: Entry[]; type: TypeFilter }
                     <div className="truncate text-sm font-bold text-slate-900">{row.companyName.replace(/\s+limited$/i, "")}</div>
                     <div className={`text-xs ${timing.urgent ? "font-semibold text-amber-700" : "text-slate-500"}`}>
                       {row.ipoType === "SME" ? "SME · " : ""}
-                      {timing.label}
+                      {timing.closedToday ? (
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Closed · final call</span>
+                      ) : (
+                        timing.label
+                      )}
                     </div>
                   </div>
                   <div className="hidden text-right sm:block">
@@ -245,4 +264,14 @@ function activeRows(rows: GmpTrackerRow[], now: number): GmpTrackerRow[] {
       row.openDate !== null &&
       !(row.listingDate === null && row.closeDate !== null && Date.parse(row.closeDate) < staleBefore),
   );
+}
+
+/** "4:50 pm IST" today, else "20 Dec, 4:50 pm IST". */
+function formatTime(value: string): string {
+  const date = new Date(value);
+  const options = { timeZone: "Asia/Kolkata" } as const;
+  const time = date.toLocaleTimeString("en-IN", { ...options, hour: "numeric", minute: "2-digit" });
+  const day = date.toLocaleDateString("en-CA", options);
+  const today = new Date(currentTime()).toLocaleDateString("en-CA", options);
+  return day === today ? `${time} IST` : `${date.toLocaleDateString("en-IN", { ...options, day: "numeric", month: "short" })}, ${time} IST`;
 }

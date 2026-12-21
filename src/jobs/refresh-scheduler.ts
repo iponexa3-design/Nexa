@@ -8,8 +8,8 @@ import { logger } from "@/utils/logger";
 /** Live NSE subscription for open IPOs (free data): weekdays, during bidding hours. */
 const LIVE_EVERY_MS = 30 * 60_000;
 const LIVE_WINDOW = { from: "10:00", to: "19:30" };
-/** Institutions bid mostly in the last afternoon, so subscription is fetched more often then. */
-const LIVE_RUSH = { from: "12:00", to: "17:15", everyMs: 10 * 60_000 };
+/** Every 10 minutes while bidding is open (to just after the 5 pm close), so decisions use fresh data. */
+const LIVE_RUSH = { from: "10:00", to: "17:15", everyMs: 10 * 60_000 };
 /** Newly listed IPOs are added to the indicator's history once a day, after this time. */
 const HISTORY_AFTER = "19:30";
 
@@ -54,8 +54,8 @@ function istNow(date: Date): { day: string; time: string; weekday: string } {
 
 /**
  * True when live subscription should be fetched: weekdays 10:00–19:30 IST,
- * every 30 minutes, and every 10 minutes from noon to the 5 pm close, when
- * last-day bids pour in. Pure, for tests.
+ * every 10 minutes until just after the 5 pm close, then every 30 minutes
+ * while final figures settle. Pure, for tests.
  */
 export function isLiveRunDue(now: Date, lastRunAt: number | null): boolean {
   const { time, weekday } = istNow(now);
