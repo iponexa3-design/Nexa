@@ -125,10 +125,12 @@ export function startRefreshScheduler(): void {
   if (state.__iponexaRefreshScheduler) return;
 
   const times = parseRefreshTimes(process.env.IPO_REFRESH_TIMES, process.env.IPO_REFRESH_DAILY_AT);
+  // IPO_API_REFRESH=off stops the paid IPO feed (list and GMP) but keeps the free live NSE scores.
+  const apiRefresh = process.env.IPO_API_REFRESH?.trim().toLowerCase() !== "off";
 
   const tick = async () => {
     const scheduler = state.__iponexaRefreshScheduler;
-    if (!scheduler || scheduler.running) return;
+    if (!scheduler || scheduler.running || !apiRefresh) return;
     const saved = readState();
     const slot = dueRefreshSlot(new Date(), times, saved.lastSlot);
     if (!slot) return;
@@ -191,5 +193,5 @@ export function startRefreshScheduler(): void {
   timer.unref();
   state.__iponexaRefreshScheduler = { running: false, timer, liveRunning: false, liveLastRun: null, historyDay: null };
   setTimeout(run, 60_000).unref();
-  logger.info("IPO refresh scheduler started", { timesIst: times, lastSlot: readState().lastSlot });
+  logger.info("IPO refresh scheduler started", { timesIst: times, ipoApiRefresh: apiRefresh ? "on" : "off", lastSlot: readState().lastSlot });
 }
