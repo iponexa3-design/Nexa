@@ -42,16 +42,12 @@ export function verdictOf(row: GmpTrackerRow, indicator: Indicator | undefined, 
     return { ...call, reason: `Final call at the 5 pm close. ${call.reason}` };
   }
   if (!indicator) return { kind: "nodata", label: "No data", reason: "No NSE subscription data yet." };
-  if (!timing.decisionOpen) {
-    return {
-      kind: "wait",
-      label: "Wait",
-      reason: timing.closesToday
-        ? "Decide after 3 pm today, once institutions have bid. Bidding closes at 5 pm."
-        : `Decide after 3 pm on ${row.closeDate ? dayLabel(row.closeDate) : "the last day"}, once institutions have bid.`,
-    };
-  }
-  return scoreVerdict(indicator.prediction.score, band);
+  // Bidding open: the call follows the live score straight away. It can still
+  // change, mostly on the last afternoon when institutions bid.
+  const call = scoreVerdict(indicator.prediction.score, band);
+  if (timing.decisionOpen) return call;
+  const until = timing.closesToday ? "the 5 pm close today" : `the close on ${row.closeDate ? dayLabel(row.closeDate) : "the last day"}`;
+  return { ...call, reason: `Live call, can change until ${until}. ${call.reason}` };
 }
 
 export const VERDICT_STYLE: Record<VerdictKind, { pill: string; dot: string }> = {

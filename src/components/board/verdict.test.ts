@@ -17,10 +17,13 @@ const indicator = (score: number) => ({ prediction: { score, expectedGain: 10 } 
 const ist = (day: string, time: string) => Date.parse(`2026-12-${day}T${time}:00+05:30`);
 
 describe("verdictOf", () => {
-  it("says wait until 3 pm on the last bidding day", () => {
+  it("gives the live call straight away while bidding is open", () => {
     const ipo = row({});
-    expect(verdictOf(ipo, indicator(85), timingOf(ipo, ist("18", "12:00")), null).kind).toBe("wait");
-    expect(verdictOf(ipo, indicator(85), timingOf(ipo, ist("21", "14:30")), null).kind).toBe("wait");
+    const early = verdictOf(ipo, indicator(85), timingOf(ipo, ist("18", "12:00")), null);
+    expect(early.kind).toBe("apply");
+    expect(early.reason).toContain("Live call");
+    expect(verdictOf(ipo, indicator(45), timingOf(ipo, ist("21", "14:30")), null).kind).toBe("consider");
+    expect(verdictOf(ipo, indicator(30), timingOf(ipo, ist("19", "10:30")), null).kind).toBe("avoid");
   });
 
   it("decides from the score between 3 pm and the 5 pm close", () => {

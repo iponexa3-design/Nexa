@@ -229,7 +229,7 @@ function HowToDecide({ backtest }: { backtest: BacktestSummary | null }) {
     { kind: "apply", title: `Apply · score ${APPLY_FROM}+`, body: "Strong demand.", record: record(APPLY_FROM, 101) },
     { kind: "consider", title: `Consider · ${CONSIDER_FROM}–${APPLY_FROM - 1}`, body: "Small gain likely.", record: record(CONSIDER_FROM, APPLY_FROM) },
     { kind: "avoid", title: `Avoid · below ${CONSIDER_FROM}`, body: "Flat or loss likely.", record: record(0, CONSIDER_FROM) },
-    { kind: "wait", title: "Wait", body: "Score is live until 3 pm on the last day, when institutions bid.", record: "" },
+    { kind: "wait", title: "Live calls", body: "Calls update with every score until the 5 pm close; the last afternoon moves them most.", record: "" },
   ];
   return (
     <div className="mt-5 grid gap-x-6 gap-y-4 rounded-3xl bg-white/70 px-5 py-4 ring-1 ring-slate-200/70 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
